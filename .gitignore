@@ -1,0 +1,26 @@
+# Sobrescribir el contenido con el texto correcto
+@"
+# Secretos y variables de entorno
+.env
+.env.local
+.env.*.local
+*.env
+
+# Dependencias
+node_modules/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user
+
+# Logs
+*.log
+npm-debug.log*
+"@ | Out-File -FilePath .gitignore -Encoding utf8 -Force
