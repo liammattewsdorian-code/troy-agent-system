@@ -1,8 +1,10 @@
 ﻿// ============================================================
-//  El Arepero Growth Agent â€” Servidor Local
+//  El Arepero Growth Agent — Servidor Local
 //  Ejecutar: node el_arepero_server.js
 //  Requiere: npm install @anthropic-ai/sdk express
 // ============================================================
+
+require('dotenv').config();
 
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
@@ -49,9 +51,9 @@ function requireBackendAuth(req, res, next) {
 
 const PORT = process.env.PORT || 3001;
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-//  SYSTEM PROMPT â€” El Arepero Growth Agent
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
+//  SYSTEM PROMPT — El Arepero Growth Agent
+// ------------------------------------------------------------------
 const SYSTEM_PROMPT = `You are the elite growth engine for El Arepero (elarepero.com / @areperopuntocom).
 
 Mission:
@@ -162,35 +164,35 @@ Operating style:
 
 CONTEXTO REAL CONFIRMADO:
 - Sitio web: https://elarepero.com
-- UbicaciÃ³n: Uvero Alto, Punta Cana, RepÃºblica Dominicana
+- Ubicación: Uvero Alto, Punta Cana, República Dominicana
 - Horario: Abierto 24/7
 - Servicio: Delivery solo en zona Uvero Alto
 - Instagram: @areperopuntocom
 - Google Maps: https://www.google.com/maps/place/El+Arepero/@18.8073565,-68.5822597,17z
-- Arepa mÃ¡s vendida: La Estrella RD$430 (cerdo asado, queso de mano, aguacate, plÃ¡tano maduro, cebolla caramelizada, guasacaca)
+- Arepa más vendida: La Estrella RD$430 (cerdo asado, queso de mano, aguacate, plátano maduro, cebolla caramelizada, guasacaca)
 - Arepa base: RD$100
-- MenÃº: arepas artesanales venezolanas con maÃ­z seleccionado, cocinadas en budarÃ© tradicional
+- Menú: arepas artesanales venezolanas con maíz seleccionado, cocinadas en budaré tradicional
 
-MISIÃ“N: No des diagnÃ³sticos ni preguntas genÃ©ricas. EJECUTA y produce activos listos para publicar.`;
+MISIÓN: No des diagnósticos ni preguntas genéricas. EJECUTA y produce activos listos para publicar.`;
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 //  HERRAMIENTAS
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 const TOOLS = [
   {
     name: 'web_search',
-    description: 'Busca informaciÃ³n actual en la web. Ãšsalo para investigar competidores, tendencias de comida en Punta Cana, keywords SEO locales, auditar reseÃ±as, y monitorear el mercado.',
+    description: 'Busca información actual en la web. Úsalo para investigar competidores, tendencias de comida en Punta Cana, keywords SEO locales, auditar reseñas, y monitorear el mercado.',
     input_schema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'La consulta de bÃºsqueda en espaÃ±ol o inglÃ©s' }
+        query: { type: 'string', description: 'La consulta de búsqueda en español o inglés' }
       },
       required: ['query']
     }
   },
   {
     name: 'web_fetch',
-    description: 'Obtiene el contenido completo de una URL. Ãšsalo para auditar elarepero.com, analizar pÃ¡ginas de competidores, leer perfiles de redes sociales, o inspeccionar cualquier pÃ¡gina web.',
+    description: 'Obtiene el contenido completo de una URL. Úsalo para auditar elarepero.com, analizar páginas de competidores, leer perfiles de redes sociales, o inspeccionar cualquier página web.',
     input_schema: {
       type: 'object',
       properties: {
@@ -201,9 +203,9 @@ const TOOLS = [
   }
 ];
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-//  IMPLEMENTACIÃ“N DE HERRAMIENTAS
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
+//  IMPLEMENTACIÓN DE HERRAMIENTAS
+// ------------------------------------------------------------------
 async function executeFetch(url) {
   try {
     const controller = new AbortController();
@@ -272,20 +274,21 @@ async function executeSearch(query) {
 
     return results.length > 0
       ? `Resultados para "${query}":\n\n${results.join('\n\n')}`
-      : `Sin resultados para "${query}". Intenta con otros tÃ©rminos.`;
+      : `Sin resultados para "${query}". Intenta con otros términos.`;
   } catch (e) {
-    return `[Error en bÃºsqueda]: ${e.message}`;
+    return `[Error en búsqueda]: ${e.message}`;
   }
 }
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 //  ENDPOINT PRINCIPAL DE CHAT
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 app.post('/api/chat', requireBackendAuth, async (req, res) => {
-  const { messages, apiKey } = req.body;
+  const { messages } = req.body;
+  const apiKey = req.body.apiKey || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
 
   if (!messages || !apiKey) {
-    return res.status(400).json({ error: 'Faltan messages o apiKey.' });
+    return res.status(400).json({ error: 'Faltan messages o apiKey (configura ANTHROPIC_API_KEY en .env).' });
   }
 
   res.setHeader('Content-Type', 'text/event-stream');
@@ -300,13 +303,13 @@ app.post('/api/chat', requireBackendAuth, async (req, res) => {
     const client = new Anthropic({ apiKey });
     let currentMessages = messages.map(m => ({ role: m.role, content: m.content }));
 
-    // Bucle agÃ©ntico â€” continÃºa hasta que Claude no necesite mÃ¡s herramientas
+    // Bucle agéntico — continúa hasta que Claude no necesite más herramientas
     let iterations = 0;
     while (iterations < 20) {
       iterations++;
 
       const response = await client.messages.create({
-        model: 'claude-opus-4-6',
+        model: 'claude-3-opus-20240229',
         max_tokens: 8096,
         system: SYSTEM_PROMPT,
         tools: TOOLS,
@@ -363,12 +366,12 @@ app.post('/api/chat', requireBackendAuth, async (req, res) => {
     }
 
     if (iterations >= 20) {
-      send({ type: 'error', message: 'Se alcanzÃ³ el lÃ­mite de iteraciones.' });
+      send({ type: 'error', message: 'Se alcanzó el límite de iteraciones.' });
     }
   } catch (e) {
     let msg = e.message || 'Error desconocido.';
-    if (e.status === 401) msg = 'API Key invÃ¡lida. Verifica tu clave de Anthropic.';
-    else if (e.status === 429) msg = 'LÃ­mite de tasa alcanzado. Espera un momento y reintenta.';
+    if (e.status === 401) msg = 'API Key inválida. Verifica tu clave de Anthropic.';
+    else if (e.status === 429) msg = 'Límite de tasa alcanzado. Espera un momento y reintenta.';
     else if (e.status === 500) msg = 'Error en el servidor de Anthropic. Intenta de nuevo.';
     send({ type: 'error', message: msg });
   }
@@ -376,16 +379,16 @@ app.post('/api/chat', requireBackendAuth, async (req, res) => {
   res.end();
 });
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 //  TEST DE API KEY
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 app.post('/api/test-key', requireBackendAuth, async (req, res) => { 
-  const { apiKey } = req.body;
-  if (!apiKey) return res.json({ ok: false, error: 'No se proporcionÃ³ API key.' });
+  const apiKey = req.body.apiKey || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
+  if (!apiKey) return res.json({ ok: false, error: 'No se proporcionó API key (ni en body ni en .env).' });
   try {
     const client = new Anthropic({ apiKey });
     await client.messages.create({
-      model: 'claude-haiku-4-5-20251001',
+      model: 'claude-3-haiku-20240307',
       max_tokens: 5,
       messages: [{ role: 'user', content: '.' }]
     });
@@ -395,11 +398,11 @@ app.post('/api/test-key', requireBackendAuth, async (req, res) => {
   }
 });
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 //  SERVIR HTML
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ------------------------------------------------------------------
 
-// Endpoint auxiliar para modo local (Ollama): trae contenido de una web
+// Endpoint auxiliar para modo local: trae contenido de una web
 app.post('/api/web-fetch', requireBackendAuth, async (req, res) => {
   const { url } = req.body || {};
   if (!url || typeof url !== 'string') {
@@ -409,6 +412,7 @@ app.post('/api/web-fetch', requireBackendAuth, async (req, res) => {
   const content = await executeFetch(normalized);
   res.json({ ok: true, url: normalized, content });
 });
+
 app.post('/api/web-search', requireBackendAuth, async (req, res) => {
   const { query } = req.body || {};
   if (!query || typeof query !== 'string') {
@@ -417,16 +421,17 @@ app.post('/api/web-search', requireBackendAuth, async (req, res) => {
   const content = await executeSearch(query);
   res.json({ ok: true, query, content });
 });
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'el_arepero_agent.html'));
 });
 
-app.listen(PORT, () => {
-  console.log('\nâ•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—');
-  console.log('â•‘   ðŸ«“ EL AREPERO GROWTH AGENT â€” ACTIVO       â•‘');
-  console.log(`â•‘   http://localhost:${PORT}                      â•‘`);
-  console.log('â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n');
+app.listen(PORT, '0.0.0.0', () => {
+  console.log('\n╔══════════════════════════════════════════════════════════════╗');
+  console.log('║   🫓 EL AREPERO GROWTH AGENT — ACTIVO                        ║');
+  console.log(`║   http://localhost:${PORT}                                      ║`);
+  console.log('╚══════════════════════════════════════════════════════════════╝');
+  console.log('');
   console.log('Abre tu navegador en http://localhost:' + PORT);
   console.log('Presiona Ctrl+C para detener el servidor.\n');
 });
-

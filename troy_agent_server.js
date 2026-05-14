@@ -423,10 +423,11 @@ async function executeTool(toolName, toolInput, integrations = {}) {
 //  ENDPOINT PRINCIPAL — Chat con cualquier agente
 // ──────────────────────────────────────────────────────────────────────────────
 app.post('/api/agent-chat', requireBackendAuth, async (req, res) => {
-  const { advisorId, messages, workspaceFiles, apiKey, integrations = {} } = req.body;
+  const { advisorId, messages, workspaceFiles, integrations = {} } = req.body;
+  const apiKey = req.body.apiKey || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
 
   if (!advisorId || !messages || !apiKey) {
-    return res.status(400).json({ error: 'Faltan advisorId, messages o apiKey.' });
+    return res.status(400).json({ error: 'Faltan advisorId, messages o apiKey (configura ANTHROPIC_API_KEY en .env).' });
   }
 
   const systemBase = ADVISOR_PROMPTS[advisorId];
@@ -515,8 +516,8 @@ app.post('/api/agent-chat', requireBackendAuth, async (req, res) => {
 //  TEST DE API KEY
 // ──────────────────────────────────────────────────────────────────────────────
 app.post('/api/test-key', requireBackendAuth, async (req, res) => {
-  const { apiKey } = req.body;
-  if (!apiKey) return res.json({ ok: false, error: 'No se proporcionó API key.' });
+  const apiKey = req.body.apiKey || process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
+  if (!apiKey) return res.json({ ok: false, error: 'No se proporcionó API key (ni en body ni en .env).' });
   try {
     const client = new Anthropic({ apiKey });
     await client.messages.create({ model: 'claude-3-haiku-20240307', max_tokens: 5, messages: [{ role: 'user', content: '.' }] });
