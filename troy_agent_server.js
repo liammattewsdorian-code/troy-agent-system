@@ -8,6 +8,8 @@ const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
 const path = require('path');
 require('dotenv').config();
+const { withRetry } = require('./lib/retry');
+const logger = require('./lib/logger');
 
 const app = express();
 app.use(express.json({ limit: '20mb' }));
@@ -463,6 +465,8 @@ app.post('/api/agent-chat', requireBackendAuth, async (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   const send = (data) => { try { res.write(`data: ${JSON.stringify(data)}\n\n`); } catch (_) {} };
 
+  const log = logger.child({ advisorId, route: '/api/agent-chat' });
+  const t0 = Date.now();
   try {
     const client = new Anthropic({ apiKey });
     let currentMessages = messages.map(m => ({ role: m.role, content: m.content }));
@@ -470,13 +474,20 @@ app.post('/api/agent-chat', requireBackendAuth, async (req, res) => {
 
     while (iterations < 25) {
       iterations++;
-      const response = await client.messages.create({
-        model: 'claude-opus-4-6',
-        max_tokens: 8096,
-        system: systemPrompt,
-        tools,
-        messages: currentMessages
-      });
+      const response = await withRetry(
+        () => client.messages.create({
+          model: 'claude-opus-4-6',
+          max_tokens: 8096,
+          system: systemPrompt,
+          tools,
+          messages: currentMessages
+        }),
+        {
+          retries: 3,
+          onRetry: ({ attempt, delayMs, error }) =>
+            log.warn('anthropic_retry', { attempt, delayMs, status: error.status, code: error.code, message: error.message })
+        }
+      );
 
       for (const block of response.content) {
         if (block.type === 'text' && block.text) {
@@ -507,8 +518,10 @@ app.post('/api/agent-chat', requireBackendAuth, async (req, res) => {
     let msg = e.message || 'Error desconocido.';
     if (e.status === 401) msg = 'API Key inválida. Verifica en ⚙️ Configuración.';
     else if (e.status === 429) msg = 'Rate limit. Espera un momento.';
+    log.error('agent_chat_failed', { error: e, durationMs: Date.now() - t0 });
     send({ type: 'error', message: msg });
   }
+  log.info('agent_chat_completed', { durationMs: Date.now() - t0 });
   res.end();
 });
 
@@ -573,12 +586,19 @@ app.get('/status', (req, res) => res.json({ status: 'online', version: '4.0', ag
 app.use(express.static(__dirname));
 
 app.listen(PORT, () => {
-  console.log('\n╔══════════════════════════════════════════════════════════════════════════════╗');
-  console.log('║   TROY AGENT SERVER v4.0 — Integraciones Activas                           ║');
-  console.log(`║   http://localhost:${PORT}                                                     ║`);
-  console.log('╚══════════════════════════════════════════════════════════════════════════════╝');
-  console.log('');
+  logger.info('server_started', {
+    port: Number(PORT),
+    url: `http://localhost:${PORT}`,
+    agents: Object.keys(ADVISOR_PROMPTS),
+    auth: process.env.BACKEND_API_KEY ? 'enabled' : 'disabled',
+    corsOrigin: process.env.CORS_ORIGIN || '*'
+  });
+  // Banner amigable para humanos (logs estructurados arriba para tooling)
+  console.log(`\nTROY AGENT SERVER v4.0  →  http://localhost:${PORT}`);
   console.log('Agentes: Nova · Rex · Zara · Marco · Kai · El Arepero');
-  console.log('Tools:   web_search · web_fetch · instagram · GA4 · AdSense');
-  console.log('');
+  console.log('Tools:   web_search · web_fetch · instagram · GA4 · AdSense\n');
 });
+
+// Captura errores no manejados para que no tumben el proceso silenciosamente
+process.on('unhandledRejection', (reason) => logger.error('unhandled_rejection', { error: reason instanceof Error ? reason : new Error(String(reason)) }));
+process.on('uncaughtException',  (err)    => logger.error('uncaught_exception',  { error: err }));

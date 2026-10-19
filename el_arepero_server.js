@@ -9,6 +9,8 @@ require('dotenv').config();
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk');
 const path = require('path');
+const { withRetry } = require('./lib/retry');
+const logger = require('./lib/logger').child({ service: 'arepero-server' });
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -308,13 +310,20 @@ app.post('/api/chat', requireBackendAuth, async (req, res) => {
     while (iterations < 20) {
       iterations++;
 
-      const response = await client.messages.create({
-        model: 'claude-3-opus-20240229',
-        max_tokens: 8096,
-        system: SYSTEM_PROMPT,
-        tools: TOOLS,
-        messages: currentMessages
-      });
+      const response = await withRetry(
+        () => client.messages.create({
+          model: 'claude-3-opus-20240229',
+          max_tokens: 8096,
+          system: SYSTEM_PROMPT,
+          tools: TOOLS,
+          messages: currentMessages
+        }),
+        {
+          retries: 3,
+          onRetry: ({ attempt, delayMs, error }) =>
+            logger.warn('anthropic_retry', { attempt, delayMs, status: error.status, code: error.code, message: error.message })
+        }
+      );
 
       // Enviar bloques de texto al cliente
       for (const block of response.content) {
@@ -373,6 +382,7 @@ app.post('/api/chat', requireBackendAuth, async (req, res) => {
     if (e.status === 401) msg = 'API Key inválida. Verifica tu clave de Anthropic.';
     else if (e.status === 429) msg = 'Límite de tasa alcanzado. Espera un momento y reintenta.';
     else if (e.status === 500) msg = 'Error en el servidor de Anthropic. Intenta de nuevo.';
+    logger.error('arepero_chat_failed', { error: e });
     send({ type: 'error', message: msg });
   }
 
@@ -427,11 +437,14 @@ app.get('/', (req, res) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log('\n╔══════════════════════════════════════════════════════════════╗');
-  console.log('║   🫓 EL AREPERO GROWTH AGENT — ACTIVO                        ║');
-  console.log(`║   http://localhost:${PORT}                                      ║`);
-  console.log('╚══════════════════════════════════════════════════════════════╝');
-  console.log('');
-  console.log('Abre tu navegador en http://localhost:' + PORT);
+  logger.info('arepero_server_started', {
+    port: Number(PORT),
+    url: `http://localhost:${PORT}`,
+    auth: process.env.BACKEND_API_KEY ? 'enabled' : 'disabled'
+  });
+  console.log(`\nEL AREPERO GROWTH AGENT  ->  http://localhost:${PORT}`);
   console.log('Presiona Ctrl+C para detener el servidor.\n');
 });
+
+process.on('unhandledRejection', (reason) => logger.error('unhandled_rejection', { error: reason instanceof Error ? reason : new Error(String(reason)) }));
+process.on('uncaughtException',  (err)    => logger.error('uncaught_exception',  { error: err }));
